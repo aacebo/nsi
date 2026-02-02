@@ -40,6 +40,14 @@ impl<T: Send + 'static> Receiver for TokioReceiver<T> {
     type Item = T;
 
     fn close(&mut self) {
+        if self.receiver.is_closed() {
+            return;
+        }
+
+        while !self.receiver.is_empty() {
+            let _ = self.receiver.recv();
+        }
+
         self.receiver.close();
     }
 

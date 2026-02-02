@@ -88,7 +88,7 @@ impl<T: Send + 'static> Future for Task<T> {
 
 impl<T: Send + 'static> Drop for Task<T> {
     fn drop(&mut self) {
-        if !(self.receiver.status().is_closed() || self.receiver.status().is_draining()) {
+        if !(self.receiver.status().is_closed()) {
             let _ = self.receiver.close();
         }
     }
