@@ -62,6 +62,7 @@ impl<T: Send + 'static> Sender for TokioSender<T> {
     }
 }
 
+#[derive(Clone)]
 pub enum MpscSender<T> {
     Bound(mpsc::Sender<T>),
     UnBound(mpsc::UnboundedSender<T>),
@@ -180,15 +181,6 @@ impl<T> MpscSender<T> {
         match self {
             Self::Bound(v) => v.downgrade().into(),
             Self::UnBound(v) => v.downgrade().into(),
-        }
-    }
-}
-
-impl<T> Clone for MpscSender<T> {
-    fn clone(&self) -> Self {
-        match self {
-            Self::Bound(v) => v.clone().into(),
-            Self::UnBound(v) => v.clone().into(),
         }
     }
 }
