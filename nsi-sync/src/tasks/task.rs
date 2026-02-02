@@ -1,10 +1,4 @@
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicU8, Ordering},
-    },
-    task::Poll,
-};
+use std::task::Poll;
 
 use crate::{
     chan,
@@ -18,7 +12,7 @@ use crate::{
 ///
 pub struct Task<T: Send + 'static> {
     id: TaskId,
-    status: Arc<AtomicU8>,
+    status: TaskStatus,
     receiver: Box<dyn chan::Receiver<Item = TaskResult<T>>>,
 }
 
@@ -26,7 +20,7 @@ impl<T: Send + 'static> Task<T> {
     pub fn new<R: chan::Receiver<Item = TaskResult<T>> + 'static>(receiver: R) -> Self {
         Self {
             id: TaskId::new(),
-            status: Arc::new(AtomicU8::new(TaskStatus::Pending.as_u8())),
+            status: TaskStatus::Pending,
             receiver: Box::new(receiver),
         }
     }
@@ -36,7 +30,7 @@ impl<T: Send + 'static> Task<T> {
     }
 
     pub fn status(&self) -> TaskStatus {
-        TaskStatus::from_u8(self.status.load(Ordering::Acquire))
+        self.status
     }
 
     pub fn channel(&self) -> &dyn chan::Channel {
@@ -73,19 +67,19 @@ impl<T: Send + 'static> Future for Task<T> {
             Poll::Pending => Poll::Pending,
             Poll::Ready(res) => match res {
                 Ok(value) => {
-                    self.status.store(TaskStatus::Ok.as_u8(), Ordering::Release);
+                    if value.is_cancelled() {
+                        self.status = TaskStatus::Cancelled;
+                    } else if value.is_error() {
+                        self.status = TaskStatus::Error;
+                    } else {
+                        self.status = TaskStatus::Ok;
+                    }
+
                     Poll::Ready(value)
                 }
                 Err(err) => {
-                    if self.status().is_cancelled() {
-                        self.status
-                            .store(TaskStatus::Cancelled.as_u8(), Ordering::Release);
-                    } else {
-                        self.status
-                            .store(TaskStatus::Error.as_u8(), Ordering::Release);
-                    }
-
-                    Poll::Ready(TaskResult::Err(err.into()))
+                    self.status = TaskStatus::Error;
+                    Poll::Ready(TaskResult::Error(err.into()))
                 }
             },
         }
@@ -94,7 +88,7 @@ impl<T: Send + 'static> Future for Task<T> {
 
 impl<T: Send + 'static> Drop for Task<T> {
     fn drop(&mut self) {
-        if !self.status().is_complete() {
+        if !(self.receiver.status().is_closed() || self.receiver.status().is_draining()) {
             let _ = self.receiver.close();
         }
     }
@@ -155,7 +149,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_complete_sets_status_ok() {
-        let (task, mut resolver) = new::<i32>();
+        let (task, resolver) = new::<i32>();
 
         // Use spawn_blocking for blocking send operation
         tokio::task::spawn_blocking(move || {
@@ -171,7 +165,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_status_is_ok_after_complete() {
-        let (mut task, mut resolver) = new::<i32>();
+        let (mut task, resolver) = new::<i32>();
 
         // Use spawn_blocking for blocking send operation
         tokio::task::spawn_blocking(move || {
@@ -185,7 +179,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_fail_returns_error_result() {
-        let (mut task, mut resolver) = new::<i32>();
+        let (mut task, resolver) = new::<i32>();
 
         // Use spawn_blocking for blocking send operation
         tokio::task::spawn_blocking(move || {
@@ -194,7 +188,7 @@ mod tests {
 
         let result = (&mut task).await;
         match result {
-            TaskResult::Err(err) => {
+            TaskResult::Error(err) => {
                 assert!(err.is_custom());
                 assert!(err.to_string().contains("something went wrong"));
             }
@@ -202,12 +196,12 @@ mod tests {
         }
         // TaskStatus::Ok because the channel receive succeeded,
         // even though the result value is an error
-        assert!(task.status().is_ok());
+        assert!(task.status().is_error());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_cancel_sets_status_cancelled() {
-        let (mut task, mut resolver) = new::<i32>();
+        let (mut task, resolver) = new::<i32>();
 
         // Use spawn_blocking for blocking send operation
         tokio::task::spawn_blocking(move || {
@@ -232,7 +226,7 @@ mod tests {
 
         let result = (&mut task).await;
         match result {
-            TaskResult::Err(_) => {}
+            TaskResult::Error(_) => {}
             _ => panic!("Expected TaskResult::Err when resolver is dropped"),
         }
         assert!(task.status().is_error());
@@ -282,7 +276,7 @@ mod tests {
 
     #[test]
     fn test_complete_returns_ok_sync() {
-        let (mut task, mut resolver) = new::<i32>();
+        let (mut task, resolver) = new::<i32>();
 
         // Complete from another thread (blocking send)
         std::thread::spawn(move || {
@@ -298,7 +292,7 @@ mod tests {
 
     #[test]
     fn test_fail_returns_error_result_sync() {
-        let (mut task, mut resolver) = new::<i32>();
+        let (mut task, resolver) = new::<i32>();
 
         std::thread::spawn(move || {
             resolver.error("something went wrong").unwrap();
@@ -306,7 +300,7 @@ mod tests {
 
         let result = task.wait().unwrap();
         match result {
-            TaskResult::Err(err) => {
+            TaskResult::Error(err) => {
                 assert!(err.is_custom());
                 assert!(err.to_string().contains("something went wrong"));
             }
@@ -316,7 +310,7 @@ mod tests {
 
     #[test]
     fn test_cancel_returns_cancelled_sync() {
-        let (mut task, mut resolver) = new::<i32>();
+        let (mut task, resolver) = new::<i32>();
 
         std::thread::spawn(move || {
             resolver.cancel().unwrap();

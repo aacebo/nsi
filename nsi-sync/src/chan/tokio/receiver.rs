@@ -40,14 +40,6 @@ impl<T: Send + 'static> Receiver for TokioReceiver<T> {
     type Item = T;
 
     fn close(&mut self) {
-        if self.receiver.is_closed() {
-            return;
-        }
-
-        while !self.receiver.is_empty() {
-            let _ = self.receiver.block_recv();
-        }
-
         self.receiver.close();
     }
 
@@ -97,8 +89,10 @@ impl<T> std::fmt::Debug for MpscReceiver<T> {
 
 impl<T> MpscReceiver<T> {
     pub fn status(&self) -> Status {
-        if self.is_closed() {
+        if self.is_closed() && self.is_empty() {
             Status::Closed
+        } else if self.is_closed() && !self.is_empty() {
+            Status::Draining
         } else {
             Status::Open
         }

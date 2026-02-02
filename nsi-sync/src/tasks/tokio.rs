@@ -20,7 +20,7 @@ where
     T: Send + 'static,
     F: Future<Output = T> + Send + 'static,
 {
-    let (task, mut handle) = new::<T>();
+    let (task, handle) = new::<T>();
 
     tokio::spawn(async move {
         // Catch panics and convert to errors
@@ -46,7 +46,7 @@ where
     E: std::error::Error + Send + Sync + 'static,
     F: Future<Output = std::result::Result<T, E>> + Send + 'static,
 {
-    let (task, mut handle) = new::<T>();
+    let (task, handle) = new::<T>();
 
     tokio::spawn(async move {
         let result = AssertUnwindSafe(future).catch_unwind().await;

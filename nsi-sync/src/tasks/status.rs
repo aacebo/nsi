@@ -49,7 +49,7 @@ impl TaskStatus {
         }
     }
 
-    pub(crate) fn from_u8(value: u8) -> Self {
+    pub fn from_u8(value: u8) -> Self {
         match value {
             0 => Self::Pending,
             1 => Self::Cancelled,
@@ -58,7 +58,7 @@ impl TaskStatus {
         }
     }
 
-    pub(crate) fn as_u8(&self) -> u8 {
+    pub fn as_u8(&self) -> u8 {
         *self as u8
     }
 }

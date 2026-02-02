@@ -11,7 +11,7 @@ use super::{Task, TaskResult};
 ///
 /// # Example
 /// ```ignore
-/// let (r1, r2, mut r3) = join!(task1, task2, task3).await;
+/// let (r1, r2, r3) = join!(task1, task2, task3).await;
 /// ```
 #[macro_export]
 macro_rules! join {
@@ -110,9 +110,9 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn test_join_all_completes_all_tasks() {
-        let (t1, mut r1) = new::<i32>();
-        let (t2, mut r2) = new::<i32>();
-        let (t3, mut r3) = new::<i32>();
+        let (t1, r1) = new::<i32>();
+        let (t2, r2) = new::<i32>();
+        let (t3, r3) = new::<i32>();
 
         // Complete tasks from separate threads
         std::thread::spawn(move || r1.ok(1).unwrap());
@@ -138,9 +138,9 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn test_join_all_preserves_order() {
-        let (t1, mut r1) = new::<i32>();
-        let (t2, mut r2) = new::<i32>();
-        let (t3, mut r3) = new::<i32>();
+        let (t1, r1) = new::<i32>();
+        let (t2, r2) = new::<i32>();
+        let (t3, r3) = new::<i32>();
 
         // Complete in reverse order
         std::thread::spawn(move || {
@@ -181,8 +181,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_join_macro_two_tasks() {
-        let (t1, mut r1) = new::<i32>();
-        let (t2, mut r2) = new::<String>();
+        let (t1, r1) = new::<i32>();
+        let (t2, r2) = new::<String>();
 
         std::thread::spawn(move || r1.ok(42).unwrap());
         std::thread::spawn(move || r2.ok("hello".to_string()).unwrap());
@@ -203,9 +203,9 @@ mod tests {
 
     #[test]
     fn test_wait_all_completes_all_tasks_sync() {
-        let (t1, mut r1) = new::<i32>();
-        let (t2, mut r2) = new::<i32>();
-        let (t3, mut r3) = new::<i32>();
+        let (t1, r1) = new::<i32>();
+        let (t2, r2) = new::<i32>();
+        let (t3, r3) = new::<i32>();
 
         std::thread::spawn(move || r1.ok(1).unwrap());
         std::thread::spawn(move || r2.ok(2).unwrap());
@@ -230,9 +230,9 @@ mod tests {
 
     #[test]
     fn test_wait_all_preserves_order_sync() {
-        let (t1, mut r1) = new::<i32>();
-        let (t2, mut r2) = new::<i32>();
-        let (t3, mut r3) = new::<i32>();
+        let (t1, r1) = new::<i32>();
+        let (t2, r2) = new::<i32>();
+        let (t3, r3) = new::<i32>();
 
         // Complete in reverse order
         std::thread::spawn(move || {
