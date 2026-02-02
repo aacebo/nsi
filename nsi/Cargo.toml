@@ -1,0 +1,19 @@
+[package]
+name = "nsi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+documentation.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[lib]
+doctest = false
+
+[features]
+sync = ["dep:nsi-sync"]
+tokio = ["nsi-sync/tokio"]
+
+[dependencies]
+nsi-sync = { workspace = true, optional = true }
