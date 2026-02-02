@@ -8,9 +8,9 @@ use crate::{chan::tokio::alloc, tasks::TaskResult};
 use super::{Task, TaskError, TaskResolver};
 
 pub fn new<T: Send + 'static>() -> (Task<T>, TaskResolver<T>) {
-    let channel = alloc::<TaskResult<T>>(1);
-    let task = Task::new(channel.receiver());
-    let handle = TaskResolver::<T>::new(task.id(), channel.sender());
+    let (sender, receiver) = alloc::<TaskResult<T>>(1);
+    let task = Task::new(receiver);
+    let handle = TaskResolver::<T>::new(task.id(), sender);
 
     (task, handle)
 }
@@ -20,7 +20,7 @@ where
     T: Send + 'static,
     F: Future<Output = T> + Send + 'static,
 {
-    let (task, handle) = new::<T>();
+    let (task, mut handle) = new::<T>();
 
     tokio::spawn(async move {
         // Catch panics and convert to errors
@@ -28,11 +28,11 @@ where
 
         match result {
             Ok(value) => {
-                let _ = handle.complete(value);
+                let _ = handle.ok(value);
             }
             Err(panic_info) => {
                 let msg = panic_payload_to_string(panic_info);
-                let _ = handle.fail(TaskError::panic(msg));
+                let _ = handle.error(TaskError::panic(msg));
             }
         }
     });
@@ -46,21 +46,21 @@ where
     E: std::error::Error + Send + Sync + 'static,
     F: Future<Output = std::result::Result<T, E>> + Send + 'static,
 {
-    let (task, handle) = new::<T>();
+    let (task, mut handle) = new::<T>();
 
     tokio::spawn(async move {
         let result = AssertUnwindSafe(future).catch_unwind().await;
 
         match result {
             Ok(Ok(value)) => {
-                let _ = handle.complete(value);
+                let _ = handle.ok(value);
             }
             Ok(Err(e)) => {
-                let _ = handle.fail(TaskError::custom(e));
+                let _ = handle.error(TaskError::custom(e));
             }
             Err(panic_info) => {
                 let msg = panic_payload_to_string(panic_info);
-                let _ = handle.fail(TaskError::panic(msg));
+                let _ = handle.error(TaskError::panic(msg));
             }
         }
     });

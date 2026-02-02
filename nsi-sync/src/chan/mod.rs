@@ -31,9 +31,10 @@ pub trait AsyncSender: Sender {
 #[async_trait]
 impl<T: Sender + ?Sized> AsyncSender for T {}
 
-pub trait Receiver: Channel + Send + 'static {
+pub trait Receiver: Channel + Send {
     type Item: Send;
 
+    fn close(&mut self);
     fn recv(&mut self) -> Result<Self::Item, error::RecvError>;
     fn recv_poll(
         &mut self,

@@ -11,7 +11,7 @@ use super::{Task, TaskResult};
 ///
 /// # Example
 /// ```ignore
-/// let (r1, r2, r3) = join!(task1, task2, task3).await;
+/// let (r1, r2, mut r3) = join!(task1, task2, task3).await;
 /// ```
 #[macro_export]
 macro_rules! join {
@@ -110,14 +110,14 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn test_join_all_completes_all_tasks() {
-        let (t1, r1) = new::<i32>();
-        let (t2, r2) = new::<i32>();
-        let (t3, r3) = new::<i32>();
+        let (t1, mut r1) = new::<i32>();
+        let (t2, mut r2) = new::<i32>();
+        let (t3, mut r3) = new::<i32>();
 
         // Complete tasks from separate threads
-        std::thread::spawn(move || r1.complete(1).unwrap());
-        std::thread::spawn(move || r2.complete(2).unwrap());
-        std::thread::spawn(move || r3.complete(3).unwrap());
+        std::thread::spawn(move || r1.ok(1).unwrap());
+        std::thread::spawn(move || r2.ok(2).unwrap());
+        std::thread::spawn(move || r3.ok(3).unwrap());
 
         let results = join_all(vec![t1, t2, t3]).await;
 
@@ -138,22 +138,22 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn test_join_all_preserves_order() {
-        let (t1, r1) = new::<i32>();
-        let (t2, r2) = new::<i32>();
-        let (t3, r3) = new::<i32>();
+        let (t1, mut r1) = new::<i32>();
+        let (t2, mut r2) = new::<i32>();
+        let (t3, mut r3) = new::<i32>();
 
         // Complete in reverse order
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(30));
-            r1.complete(1).unwrap();
+            r1.ok(1).unwrap();
         });
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(20));
-            r2.complete(2).unwrap();
+            r2.ok(2).unwrap();
         });
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(10));
-            r3.complete(3).unwrap();
+            r3.ok(3).unwrap();
         });
 
         let results = join_all(vec![t1, t2, t3]).await;
@@ -181,11 +181,11 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_join_macro_two_tasks() {
-        let (t1, r1) = new::<i32>();
-        let (t2, r2) = new::<String>();
+        let (t1, mut r1) = new::<i32>();
+        let (t2, mut r2) = new::<String>();
 
-        std::thread::spawn(move || r1.complete(42).unwrap());
-        std::thread::spawn(move || r2.complete("hello".to_string()).unwrap());
+        std::thread::spawn(move || r1.ok(42).unwrap());
+        std::thread::spawn(move || r2.ok("hello".to_string()).unwrap());
 
         let (res1, res2) = join!(t1, t2);
 
@@ -203,13 +203,13 @@ mod tests {
 
     #[test]
     fn test_wait_all_completes_all_tasks_sync() {
-        let (t1, r1) = new::<i32>();
-        let (t2, r2) = new::<i32>();
-        let (t3, r3) = new::<i32>();
+        let (t1, mut r1) = new::<i32>();
+        let (t2, mut r2) = new::<i32>();
+        let (t3, mut r3) = new::<i32>();
 
-        std::thread::spawn(move || r1.complete(1).unwrap());
-        std::thread::spawn(move || r2.complete(2).unwrap());
-        std::thread::spawn(move || r3.complete(3).unwrap());
+        std::thread::spawn(move || r1.ok(1).unwrap());
+        std::thread::spawn(move || r2.ok(2).unwrap());
+        std::thread::spawn(move || r3.ok(3).unwrap());
 
         let results = wait_all(vec![t1, t2, t3]);
 
@@ -230,22 +230,22 @@ mod tests {
 
     #[test]
     fn test_wait_all_preserves_order_sync() {
-        let (t1, r1) = new::<i32>();
-        let (t2, r2) = new::<i32>();
-        let (t3, r3) = new::<i32>();
+        let (t1, mut r1) = new::<i32>();
+        let (t2, mut r2) = new::<i32>();
+        let (t3, mut r3) = new::<i32>();
 
         // Complete in reverse order
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(30));
-            r1.complete(1).unwrap();
+            r1.ok(1).unwrap();
         });
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(20));
-            r2.complete(2).unwrap();
+            r2.ok(2).unwrap();
         });
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(10));
-            r3.complete(3).unwrap();
+            r3.ok(3).unwrap();
         });
 
         let results = wait_all(vec![t1, t2, t3]);

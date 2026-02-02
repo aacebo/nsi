@@ -1,15 +1,11 @@
-use std::{
-    sync::Arc,
-    task::{Context, Poll},
-};
+use std::task::{Context, Poll};
 
 use tokio::sync::mpsc;
 
 use crate::chan::{Channel, Receiver, Status, error::RecvError};
 
-#[derive(Clone)]
 pub struct TokioReceiver<T> {
-    receiver: Arc<MpscReceiver<T>>,
+    receiver: MpscReceiver<T>,
 }
 
 impl<T> std::fmt::Debug for TokioReceiver<T> {
@@ -21,16 +17,8 @@ impl<T> std::fmt::Debug for TokioReceiver<T> {
 }
 
 impl<T> TokioReceiver<T> {
-    pub fn new(receiver: Arc<MpscReceiver<T>>) -> Self {
+    pub fn new(receiver: MpscReceiver<T>) -> Self {
         Self { receiver }
-    }
-}
-
-impl<T> std::ops::Deref for TokioReceiver<T> {
-    type Target = MpscReceiver<T>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.receiver
     }
 }
 
@@ -51,10 +39,20 @@ impl<T> Channel for TokioReceiver<T> {
 impl<T: Send + 'static> Receiver for TokioReceiver<T> {
     type Item = T;
 
-    fn recv(&mut self) -> Result<Self::Item, RecvError> {
-        let receiver = Arc::get_mut(&mut self.receiver).unwrap();
+    fn close(&mut self) {
+        if self.receiver.is_closed() {
+            return;
+        }
 
-        match receiver.block_recv() {
+        while !self.receiver.is_empty() {
+            let _ = self.receiver.block_recv();
+        }
+
+        self.receiver.close();
+    }
+
+    fn recv(&mut self) -> Result<Self::Item, RecvError> {
+        match self.receiver.block_recv() {
             None => {
                 if self.status().is_closed() {
                     Err(RecvError::Closed)
@@ -67,9 +65,7 @@ impl<T: Send + 'static> Receiver for TokioReceiver<T> {
     }
 
     fn recv_poll(&mut self, cx: &mut Context<'_>) -> Poll<Result<Self::Item, RecvError>> {
-        let receiver = Arc::get_mut(&mut self.receiver).unwrap();
-
-        match receiver.poll_recv(cx) {
+        match self.receiver.poll_recv(cx) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(v) => Poll::Ready(match v {
                 None => {

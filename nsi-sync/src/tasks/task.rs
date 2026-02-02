@@ -6,9 +6,10 @@ use std::{
     task::Poll,
 };
 
-use crate::{chan, tasks::TaskResult};
-
-use super::{TaskId, TaskStatus};
+use crate::{
+    chan,
+    tasks::{TaskId, TaskResult, TaskStatus},
+};
 
 ///
 /// ## Task<T>
@@ -22,7 +23,7 @@ pub struct Task<T: Send + 'static> {
 }
 
 impl<T: Send + 'static> Task<T> {
-    pub fn new<R: chan::Receiver<Item = TaskResult<T>>>(receiver: R) -> Self {
+    pub fn new<R: chan::Receiver<Item = TaskResult<T>> + 'static>(receiver: R) -> Self {
         Self {
             id: TaskId::new(),
             status: Arc::new(AtomicU8::new(TaskStatus::Pending.as_u8())),
@@ -91,6 +92,14 @@ impl<T: Send + 'static> Future for Task<T> {
     }
 }
 
+impl<T: Send + 'static> Drop for Task<T> {
+    fn drop(&mut self) {
+        if !self.status().is_complete() {
+            let _ = self.receiver.close();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,7 +109,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_new_task_has_pending_status() {
-        let (task, _resolver) = new::<i32>();
+        let (task, _) = new::<i32>();
         assert!(task.status().is_pending());
     }
 
@@ -146,11 +155,11 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_complete_sets_status_ok() {
-        let (task, resolver) = new::<i32>();
+        let (task, mut resolver) = new::<i32>();
 
         // Use spawn_blocking for blocking send operation
         tokio::task::spawn_blocking(move || {
-            resolver.complete(42).unwrap();
+            resolver.ok(42).unwrap();
         });
 
         let result = task.await;
@@ -162,11 +171,11 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_status_is_ok_after_complete() {
-        let (mut task, resolver) = new::<i32>();
+        let (mut task, mut resolver) = new::<i32>();
 
         // Use spawn_blocking for blocking send operation
         tokio::task::spawn_blocking(move || {
-            resolver.complete(42).unwrap();
+            resolver.ok(42).unwrap();
         });
 
         // Poll to completion
@@ -176,11 +185,11 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_fail_returns_error_result() {
-        let (mut task, resolver) = new::<i32>();
+        let (mut task, mut resolver) = new::<i32>();
 
         // Use spawn_blocking for blocking send operation
         tokio::task::spawn_blocking(move || {
-            resolver.fail("something went wrong").unwrap();
+            resolver.error("something went wrong").unwrap();
         });
 
         let result = (&mut task).await;
@@ -198,7 +207,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_cancel_sets_status_cancelled() {
-        let (mut task, resolver) = new::<i32>();
+        let (mut task, mut resolver) = new::<i32>();
 
         // Use spawn_blocking for blocking send operation
         tokio::task::spawn_blocking(move || {
@@ -241,7 +250,7 @@ mod tests {
 
     #[test]
     fn test_new_task_has_pending_status_sync() {
-        let (task, _resolver) = new::<i32>();
+        let (task, _) = new::<i32>();
         assert!(task.status().is_pending());
     }
 
@@ -273,11 +282,11 @@ mod tests {
 
     #[test]
     fn test_complete_returns_ok_sync() {
-        let (mut task, resolver) = new::<i32>();
+        let (mut task, mut resolver) = new::<i32>();
 
         // Complete from another thread (blocking send)
         std::thread::spawn(move || {
-            resolver.complete(42).unwrap();
+            resolver.ok(42).unwrap();
         });
 
         let result = task.wait().unwrap();
@@ -289,10 +298,10 @@ mod tests {
 
     #[test]
     fn test_fail_returns_error_result_sync() {
-        let (mut task, resolver) = new::<i32>();
+        let (mut task, mut resolver) = new::<i32>();
 
         std::thread::spawn(move || {
-            resolver.fail("something went wrong").unwrap();
+            resolver.error("something went wrong").unwrap();
         });
 
         let result = task.wait().unwrap();
@@ -307,7 +316,7 @@ mod tests {
 
     #[test]
     fn test_cancel_returns_cancelled_sync() {
-        let (mut task, resolver) = new::<i32>();
+        let (mut task, mut resolver) = new::<i32>();
 
         std::thread::spawn(move || {
             resolver.cancel().unwrap();
