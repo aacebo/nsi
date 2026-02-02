@@ -157,10 +157,7 @@ mod tests {
         });
 
         let result = task.await;
-        match result {
-            TaskResult::Ok(value) => assert_eq!(value, 42),
-            _ => panic!("Expected TaskResult::Ok"),
-        }
+        assert_eq!(result.unwrap(), 42);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -187,15 +184,9 @@ mod tests {
         });
 
         let result = (&mut task).await;
-        match result {
-            TaskResult::Error(err) => {
-                assert!(err.is_custom());
-                assert!(err.to_string().contains("something went wrong"));
-            }
-            _ => panic!("Expected TaskResult::Err"),
-        }
-        // TaskStatus::Ok because the channel receive succeeded,
-        // even though the result value is an error
+        let err = result.unwrap_err();
+        assert!(err.is_custom());
+        assert!(err.to_string().contains("something went wrong"));
         assert!(task.status().is_error());
     }
 
@@ -209,12 +200,8 @@ mod tests {
         });
 
         let result = (&mut task).await;
-        match result {
-            TaskResult::Cancelled => {}
-            _ => panic!("Expected TaskResult::Cancelled"),
-        }
-        // Note: cancel sends TaskResult::Cancelled which is Ok variant in recv,
-        // so status becomes Ok, not Cancelled (Cancelled status is for recv errors)
+        assert!(result.is_cancelled());
+        assert!(task.status().is_cancelled());
     }
 
     #[tokio::test]
@@ -225,10 +212,7 @@ mod tests {
         drop(resolver);
 
         let result = (&mut task).await;
-        match result {
-            TaskResult::Error(_) => {}
-            _ => panic!("Expected TaskResult::Err when resolver is dropped"),
-        }
+        assert!(result.is_error());
         assert!(task.status().is_error());
     }
 
@@ -284,10 +268,7 @@ mod tests {
         });
 
         let result = task.wait().unwrap();
-        match result {
-            TaskResult::Ok(value) => assert_eq!(value, 42),
-            _ => panic!("Expected TaskResult::Ok"),
-        }
+        assert_eq!(result.unwrap(), 42);
     }
 
     #[test]
@@ -299,13 +280,9 @@ mod tests {
         });
 
         let result = task.wait().unwrap();
-        match result {
-            TaskResult::Error(err) => {
-                assert!(err.is_custom());
-                assert!(err.to_string().contains("something went wrong"));
-            }
-            _ => panic!("Expected TaskResult::Err"),
-        }
+        let err = result.unwrap_err();
+        assert!(err.is_custom());
+        assert!(err.to_string().contains("something went wrong"));
     }
 
     #[test]
@@ -317,10 +294,7 @@ mod tests {
         });
 
         let result = task.wait().unwrap();
-        match result {
-            TaskResult::Cancelled => {}
-            _ => panic!("Expected TaskResult::Cancelled"),
-        }
+        assert!(result.is_cancelled());
     }
 
     #[test]

@@ -3,7 +3,6 @@ mod id;
 mod join;
 mod resolver;
 mod result;
-mod scope;
 mod status;
 mod task;
 
@@ -15,7 +14,5 @@ pub use id::*;
 pub use join::*;
 pub use resolver::*;
 pub use result::*;
-#[allow(unused)]
-pub use scope::*;
 pub use status::*;
 pub use task::*;
